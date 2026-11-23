@@ -27,6 +27,16 @@ body.dst-no-electrum .dnd5e2 .form-group:has(input[name$="currency.ep"]) {
 }
 
 /* -------------------------------------------- */
+/*  Hide WoW Crafting Button                    */
+/*  The D&D: World of Warcraft module appends   */
+/*  button.craft-item to every character sheet. */
+/* -------------------------------------------- */
+
+body.dst-hide-wow-crafting .dnd5e2.actor.character > .window-content > button.craft-item {
+  display: none !important;
+}
+
+/* -------------------------------------------- */
 /*  Color Blind Mode (red-green safe)           */
 /*  Blue = good, orange = bad.                  */
 /*  Set on every element so it beats the        */

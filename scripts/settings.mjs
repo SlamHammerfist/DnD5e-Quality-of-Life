@@ -85,6 +85,13 @@ const SETTINGS = {
     default: true,
     onChange: () => applyBodyClasses()
   },
+  hideWowCrafting: {
+    name: "Hide WoW Crafting Button",
+    hint: "Removes the gold hammer (crafting) button that the D&D: World of Warcraft module adds to character sheets, for everyone, so it does not clash with another crafting module. Crafting already in progress through that module still shows in the inventory. Does nothing if that module is not active.",
+    scope: "world",
+    default: true,
+    onChange: () => applyBodyClasses()
+  },
   tableSort: {
     name: "Roll Table Alphabetical Sort",
     hint: "Adds a button to roll table sheets that sorts every result alphabetically and rebuilds the roll ranges from each result's weight. A leading \"The\" is ignored when sorting.",
@@ -199,4 +206,5 @@ export function applyBodyClasses() {
   body.toggle("dst-hide-prices", player && isOn("hidePrices"));
   body.toggle("dst-hide-chat-menu", player && isOn("hideChatMenu"));
   body.toggle("dst-no-electrum", isOn("removeElectrum"));
+  body.toggle("dst-hide-wow-crafting", isOn("hideWowCrafting"));
 }

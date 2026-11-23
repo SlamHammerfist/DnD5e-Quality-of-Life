@@ -19,7 +19,8 @@
  *   advantage-reasons.mjs Advantage Highlight
  *   tooltip-scroll.mjs    Scroll Tooltips Without Locking
  *   retarget.mjs          Change Target After Roll
- * Hide Chat Enrichment Menu and Remove Electrum are CSS only (see the stylesheet).
+ * Hide Chat Enrichment Menu, Remove Electrum and Hide WoW Crafting Button are CSS only
+ * (see the stylesheet).
  */
 
 import { applyBodyClasses, registerSettings } from "./settings.mjs";

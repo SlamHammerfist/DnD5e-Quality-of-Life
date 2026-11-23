@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0
+
+- GM Hide WoW Crafting Button setting (on by default): removes the hammer crafting button the
+  D&D: World of Warcraft module adds to character sheets, for anyone using a different crafting
+  module.
+
 ## 2.7.0
 
 - Removed the Chat Card Button Labels setting and its Configure Labels dialog: dnd5e now labels
