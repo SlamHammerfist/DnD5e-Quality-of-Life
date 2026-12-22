@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0
+
+- Removed the Auto Kill NPCs setting: dnd5e now does this itself. It is off by default, so turn on
+  Auto-Apply Downed in the system's combat settings. The system only applies it during combat, and
+  leaves important NPCs unconscious or unmarked instead of dead.
+
 ## 2.8.0
 
 - GM Hide WoW Crafting Button setting (on by default): removes the hammer crafting button the
