@@ -41,101 +41,95 @@ export function registerRollLabels() {
 
   // Roll formulas must be written "2[Str]", but show them as "2 [Str]" for readability,
   // both in chat and in the roll dialog's formula preview.
-  Hooks.on("dnd5e.renderChatMessage", (message, html) => spaceLabels(html));
-  Hooks.on("renderChatMessageHTML", (message, html) => spaceLabels(html));
-  Hooks.on("renderRollConfigurationDialog", (app, element) => spaceLabels(element));
-
-  // Damage chat cards add all flat bonuses into one "+4". Split the labelled ones out into their own
-  // rows, the way dnd5e's d20 breakdown lists "STR +4" and "PROF +3".
-  patchDamageBreakdown();
-  // dnd5e registers its own partial asynchronously during init, so put ours back afterwards.
-  Hooks.once("setup", registerBreakdownPartial);
-  Hooks.once("ready", registerBreakdownPartial);
-}
-
-/**
- * This module's copy of dnd5e's "dnd5e.damage-breakdown" partial (templates/chat/parts/damage-breakdown.hbs),
- * identical except for the labelled bonus rows after each damage part. Kept inline so it can be registered
- * synchronously before any chat message renders.
- */
-const DAMAGE_BREAKDOWN = `<div class="dice-tooltip-collapser">
-  <div class="dice-tooltip">
-    {{#each parts}}
-    <section class="tooltip-part">
-      <div class="dice">
-        {{#if icon}}
-        <span class="part-method" data-tooltip aria-label="{{ localize method }}">{{{ icon }}}</span>
-        {{/if}}
-        <ol class="dice-rolls">
-          {{#each dice}}<li class="roll {{ classes }}">{{{ result }}}</li>{{/each}}
-          {{#if constant}}<li class="constant">{{ dnd5e-formatModifier constant }}</li>{{/if}}
-        </ol>
-        <div class="total">
-          {{#if config}}<img src="{{ config.icon }}" alt="{{ config.label }}">{{/if}}
-          <span class="label">{{ label }}</span>
-          <span class="value">{{ total }}</span>
-        </div>
-      </div>
-    </section>
-    {{#each qolConstants}}
-    <section class="tooltip-part constant-term">
-      <div class="dice">
-        <span class="flavor">{{ flavor }}</span>
-        <div class="total"><span class="value">{{ dnd5e-formatModifier total }}</span></div>
-      </div>
-    </section>
-    {{/each}}
-    {{/each}}
-  </div>
-</div>`;
-
-/** Register the damage breakdown partial. Without labels it renders exactly like dnd5e's own. */
-function registerBreakdownPartial() {
-  try {
-    Handlebars.registerPartial("dnd5e.damage-breakdown", Handlebars.compile(DAMAGE_BREAKDOWN));
-  } catch(err) {
-    console.warn("DnD5e QoL | Could not register the damage breakdown.", err);
-  }
-}
-
-/** Make damage rolls report their labelled flat bonuses for the breakdown partial. */
-function patchDamageBreakdown() {
-  const DamageRoll = CONFIG.Dice.DamageRoll;
-  const original = DamageRoll?.prototype?.aggregateTerms;
-  if ( !original ) return;
-  DamageRoll.prototype.aggregateTerms = function(...args) {
-    const aggregate = original.apply(this, args);
+  Hooks.on("dnd5e.renderChatMessage", (message, html) => {
+    spaceLabels(html);
+    if ( !isOn("labelRollBonuses") ) return;
     try {
-      if ( isOn("labelRollBonuses") ) splitLabelledConstants(this, aggregate);
+      labelDamageBreakdowns(message, html);
     } catch(err) {
       console.warn("DnD5e QoL | Could not label damage bonuses.", err);
     }
-    return aggregate;
-  };
+  });
+  Hooks.on("renderChatMessageHTML", (message, html) => spaceLabels(html));
+  Hooks.on("renderRollConfigurationDialog", (app, element) => spaceLabels(element));
 }
 
 /**
- * Move each labelled number out of a damage breakdown's combined constant into its own row.
- * @param {Roll} roll
- * @param {object} aggregate  The breakdown from dnd5e's aggregateTerms.
+ * Damage chat cards add all flat bonuses into one "+4". Split the labelled ones out into their own rows,
+ * the way dnd5e's d20 breakdown lists "STR +4" and "PROF +3". A card can also hold the damage of other
+ * messages (rolls summarised inside an item's card), so each breakdown is matched to its own message.
+ * @param {ChatMessage5e} message
+ * @param {HTMLElement} html
  */
-function splitLabelledConstants(roll, aggregate) {
-  if ( (aggregate.constant === null) || (aggregate.constant === undefined) ) return;
+function labelDamageBreakdowns(message, html) {
+  for ( const breakdown of html.querySelectorAll(".roll-breakdown") ) {
+    const id = breakdown.closest("[data-message-id]")?.dataset.messageId;
+    const source = (!id || (id === message.id)) ? message : game.messages.get(id);
+    if ( !["damage", "healing"].includes(source?.type) ) continue;
+
+    // The same rolls, in the same order, that dnd5e drew the breakdown's sections from.
+    const rolls = CONFIG.DND5E.aggregateDamageDisplay ? dnd5e.dice.aggregateDamageRolls(source.rolls) : source.rolls;
+    const sections = breakdown.querySelectorAll(".tooltip-part");
+    if ( sections.length !== rolls.length ) continue;
+    rolls.forEach((roll, i) => splitLabelledConstants(roll, sections[i]));
+  }
+}
+
+/**
+ * Move each labelled number out of a damage section's combined constant into its own row below it.
+ * @param {DamageRoll} roll
+ * @param {HTMLElement} section
+ */
+function splitLabelledConstants(roll, section) {
+  const dice = section.querySelector(".dice-rolls");
+  if ( !dice ) return;
   const { NumericTerm, OperatorTerm } = foundry.dice.terms;
-  const rows = [];
+  const labelled = [];
+  let remainder = 0;
   let sign = 1;
   for ( const term of roll.terms ) {
     if ( term instanceof OperatorTerm ) {
       if ( term.operator === "-" ) sign *= -1;
+      // With multiplication or division, no single number is a bonus of its own.
       else if ( term.operator !== "+" ) return;
       continue;
     }
-    if ( (term instanceof NumericTerm) && term.flavor ) rows.push({ flavor: term.flavor, total: term.total * sign });
+    if ( term instanceof NumericTerm ) {
+      if ( term.flavor ) labelled.push({ flavor: term.flavor, total: term.total * sign });
+      else remainder += term.total * sign;
+    }
     sign = 1;
   }
-  if ( !rows.length ) return;
-  aggregate.qolConstants = rows;
-  aggregate.constant -= rows.reduce((sum, r) => sum + r.total, 0);
+  if ( !labelled.length ) return;
+
+  let constant = dice.querySelector(":scope > .constant");
+  if ( !remainder ) constant?.remove();
+  else {
+    if ( !constant ) {
+      constant = document.createElement("li");
+      constant.className = "constant";
+      dice.append(constant);
+    }
+    constant.innerHTML = dnd5e.utils.formatModifier(remainder);
+  }
+  section.after(...labelled.map(bonusRow));
+}
+
+/**
+ * A breakdown row for one labelled bonus, matching the ones in dnd5e's d20 breakdown.
+ * @param {{ flavor: string, total: number }} bonus
+ * @returns {HTMLElement}
+ */
+function bonusRow({ flavor, total }) {
+  const row = document.createElement("section");
+  row.className = "tooltip-part constant-term";
+  row.innerHTML = `
+    <div class="dice">
+      <span class="flavor"></span>
+      <div class="total"><span class="value">${dnd5e.utils.formatModifier(total)}</span></div>
+    </div>`;
+  row.querySelector(".flavor").textContent = flavor;
+  return row;
 }
 
 /**

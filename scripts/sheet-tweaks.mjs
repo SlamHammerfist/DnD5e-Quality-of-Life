@@ -48,13 +48,14 @@ function removeTooltips(element) {
 
 /**
  * Add a collapse toggle to each item section header, restoring saved states.
+ * Sections dnd5e can already collapse itself (such as the Renown tab's) are left alone.
  * @param {ApplicationV2} app
  * @param {HTMLElement} element
  */
 function applyHeaderCollapse(app, element) {
   const on = isOn("headerCollapse");
   const saved = game.settings.get(MODULE, "collapsedSections") ?? {};
-  for ( const section of element.querySelectorAll(".items-section") ) {
+  for ( const section of element.querySelectorAll(".items-section:not(.collapsible)") ) {
     const header = section.querySelector(":scope > .items-header");
     if ( !header ) continue;
     let button = header.querySelector(`:scope > .${CSS}-collapse`);

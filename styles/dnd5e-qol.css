@@ -22,6 +22,7 @@ body.dst-hide-chat-menu #chat-message :is(menu.editor-menu, .menu-container) {
 /* -------------------------------------------- */
 
 body.dst-no-electrum .dnd5e2 .currency label:has(:is(i.currency.ep, input[name$="currency.ep"])),
+body.dst-no-electrum .dnd5e2 ul.currency > li:has(> .currency.ep),
 body.dst-no-electrum .dnd5e2 .form-group:has(input[name$="currency.ep"]) {
   display: none !important;
 }

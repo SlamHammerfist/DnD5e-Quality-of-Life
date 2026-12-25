@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.9.1
+
+- NPC Coin Drops no longer pays a token again when it is copied and pasted, cut to another scene, or
+  turned back from a transformation. Summoned creatures no longer get coins.
+- Remove Electrum also hides electrum in the member list on group sheets.
+- Header Collapse no longer adds a second toggle to sections dnd5e can already collapse (Renown).
+- Sort Spells by Level and Sort Monsters by CR do less work: headers are only added for newly loaded
+  results instead of being rebuilt on every change in the compendium browser.
+- Change Target After Roll updates the attack and its damage cards together instead of one by one.
+- Change Target After Roll also works on attacks that the Chat Merge module shows inside the item card.
+- Label Roll Bonuses adds its rows to the damage breakdown after the card is drawn, instead of
+  replacing dnd5e's own template, so future system changes to it are kept.
+
 ## 2.9.0
 
 - Removed the Auto Kill NPCs setting: dnd5e now does this itself. It is off by default, so turn on

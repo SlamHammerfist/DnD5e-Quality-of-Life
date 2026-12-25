@@ -66,57 +66,75 @@ export function registerSpellSort() {
     const mode = modeFor(documentClass?.metadata?.name, options.types);
     if ( !mode ) return original.call(this, documentClass, options);
 
-    const read = r => mode.value(foundry.utils.getProperty(r, mode.field));
-    // Infinity - Infinity is NaN, which is falsy, so two no-CR results fall through to name.
-    const sort = (a, b) => (read(a) - read(b))
-      || String(a.name).localeCompare(String(b.name), game.i18n.lang);
     const indexFields = new Set(options.indexFields ?? []);
     indexFields.add(mode.field);
-    const results = await original.call(this, documentClass, { ...options, indexFields, sort });
-    for ( const r of results ) groups.set(r.uuid, read(r));
-    return results;
+    const results = await original.call(this, documentClass, { ...options, indexFields, sort: false });
+
+    // Read each result's group once, rather than in every comparison.
+    const rows = results.map(result => {
+      const group = mode.value(foundry.utils.getProperty(result, mode.field));
+      groups.set(result.uuid, group);
+      return { result, group, name: String(result.name) };
+    });
+    const { compare } = new Intl.Collator(game.i18n.lang);
+    // Infinity - Infinity is NaN, which is falsy, so two no-CR results fall through to name.
+    rows.sort((a, b) => (a.group - b.group) || compare(a.name, b.name));
+    return rows.map(row => row.result);
   };
 
   Hooks.on("renderCompendiumBrowser", app => watchResults(app));
 }
 
 /**
- * Keep group headers in the results list as batches of results load in.
+ * The results list being watched in each browser.
+ * @type {WeakMap<CompendiumBrowser, { list: HTMLElement, observer: MutationObserver }>}
+ */
+const watched = new WeakMap();
+
+/**
+ * Keep group headers in the results list as batches of results load in. Redrawing the results swaps in
+ * a new list, so this runs after every render and moves to the new list when there is one.
  * @param {CompendiumBrowser} app
  */
 function watchResults(app) {
-  if ( app._dstSpellObserver ) return;
-  const observer = new MutationObserver(() => addHeaders(app, observer));
-  app._dstSpellObserver = observer;
-  observer.observe(app.element, { childList: true, subtree: true });
-  addHeaders(app, observer);
-}
-
-/**
- * Put a header before the first result of each group, and remove any that no longer belong.
- * @param {CompendiumBrowser} app
- * @param {MutationObserver} observer
- */
-function addHeaders(app, observer) {
   const list = app.element?.querySelector('[data-application-part="results"] .item-list');
+  const current = watched.get(app);
+  if ( current?.list === list ) return;
+  current?.observer.disconnect();
+  watched.delete(app);
   if ( !list ) return;
-  observer.disconnect();
-  try {
-    list.querySelectorAll(`:scope > .${CSS}-level-header`).forEach(h => h.remove());
+
+  /** The last result given a header check, and the group it was in. */
+  let last = null;
+  let group = null;
+
+  const update = () => {
+    // The list was refilled, rather than added to: start again from the top.
+    if ( last?.parentElement !== list ) {
+      list.querySelectorAll(`:scope > .${CSS}-level-header`).forEach(h => h.remove());
+      last = group = null;
+    }
     const filters = app.currentFilters;
     const mode = modeFor(filters?.documentClass, filters?.types);
     if ( mode ) {
-      let last = null;
-      for ( const li of list.querySelectorAll(":scope > li[data-uuid]") ) {
-        const group = groups.get(li.dataset.uuid);
-        if ( (group === undefined) || (group === last) ) continue;
-        last = group;
-        li.before(header(mode.label(group)));
+      let row = last ? last.nextElementSibling : list.firstElementChild;
+      for ( ; row; row = row.nextElementSibling ) {
+        if ( !row.dataset.uuid ) continue;
+        last = row;
+        const value = groups.get(row.dataset.uuid);
+        if ( (value === undefined) || (value === group) ) continue;
+        group = value;
+        row.before(header(mode.label(value)));
       }
     }
-  } finally {
-    observer.observe(app.element, { childList: true, subtree: true });
-  }
+    // Forget the changes just made here, so they don't set this off again.
+    observer.takeRecords();
+  };
+
+  const observer = new MutationObserver(update);
+  observer.observe(list, { childList: true });
+  watched.set(app, { list, observer });
+  update();
 }
 
 /**

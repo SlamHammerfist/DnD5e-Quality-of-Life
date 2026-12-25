@@ -43,10 +43,23 @@ export function registerCoinDrops() {
   Hooks.on("createToken", (token, options) => {
     if ( !game.user.isActiveGM || !isOn("npcCoinDrops") ) return;
     if ( token.actorLink || (token.actor?.type !== "npc") ) return;
-    // Don't add coins again when tokens are copied, pasted, or restored by undo.
     if ( options.isUndo || options.dstNoCoins ) return;
+    // A copied, pasted or reverted token brings its own coins with it, so don't pay it again.
+    if ( hasOwnCoins(token) ) return;
+    // Summoned creatures don't carry treasure.
+    if ( token.actor.getFlag("dnd5e", "summon") ) return;
     giveCoins(token).catch(err => console.warn("DnD5e QoL | Could not give NPC coins.", err));
   });
+}
+
+/**
+ * Does this token store its own currency, separate from the actor it was made from? A freshly placed
+ * token doesn't; one that was given coins does, even after they are spent or looted down to 0.
+ * @param {TokenDocument} token
+ * @returns {boolean}
+ */
+function hasOwnCoins(token) {
+  return !foundry.utils.isEmpty(token.delta?._source?.system?.currency ?? {});
 }
 
 /**
